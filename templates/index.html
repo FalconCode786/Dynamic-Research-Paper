@@ -1,0 +1,518 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Research Recommender</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; }
+        
+        .paper-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform: translateY(0);
+        }
+        
+        .paper-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .pivot-indicator {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .interest-bar {
+            transition: width 0.5s ease-out;
+        }
+        
+        .category-badge {
+            transition: all 0.2s;
+        }
+        
+        .reading-overlay {
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), rgba(0,0,0,0.9));
+            backdrop-filter: blur(4px);
+        }
+        
+        .metric-card {
+            background: linear-gradient(135deg, rgba(59,130,246,0.1) 0%, rgba(147,51,234,0.1) 100%);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+<!-- Navigation -->
+<nav class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between h-16">
+            <div class="flex items-center">
+                <i class="fas fa-brain text-blue-600 text-2xl mr-3"></i>
+                <span class="font-bold text-xl text-gray-900">Dynamic Research Recommender</span>
+                <span class="ml-4 px-3 py-1 bg-blue-100 text-blue-800 text-xs font-medium rounded-full">
+                    Auto-Learning Active
+                </span>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div id="pivot-alert" class="hidden flex items-center px-4 py-2 bg-amber-100 text-amber-800 rounded-lg border border-amber-200">
+                    <i class="fas fa-exchange-alt mr-2 animate-bounce"></i>
+                    <span class="font-medium text-sm">Research Pivot Detected!</span>
+                </div>
+                <button onclick="resetUser()" class="text-sm text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-undo mr-1"></i> Reset Profile
+                </button>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Analytics Dashboard -->
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
+        <!-- Interest Profile -->
+        <div class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-semibold text-gray-900">
+                    <i class="fas fa-chart-line text-blue-500 mr-2"></i>
+                    Real-Time Interest Profile
+                </h2>
+                <div class="flex items-center space-x-2 text-sm text-gray-500">
+                    <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                    <span>Learning from your behavior...</span>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Category Distribution -->
+                <div class="metric-card rounded-lg p-4 border border-blue-100">
+                    <h3 class="text-sm font-medium text-gray-600 mb-3">Reading Distribution</h3>
+                    <canvas id="categoryChart" height="200"></canvas>
+                </div>
+                
+                <!-- Learning Stats -->
+                <div class="col-span-2">
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div class="bg-gray-50 rounded-lg p-4">
+                            <div class="text-2xl font-bold text-gray-900" id="papers-count">0</div>
+                            <div class="text-sm text-gray-500">Papers Analyzed</div>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-4">
+                            <div class="text-2xl font-bold text-purple-600" id="pivot-score">0%</div>
+                            <div class="text-sm text-gray-500">Pivot Confidence</div>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-3">
+                        <h3 class="text-sm font-medium text-gray-600">Detected Interests</h3>
+                        <div id="interests-cloud" class="flex flex-wrap gap-2">
+                            <span class="text-gray-400 text-sm">Start reading papers to see interests emerge...</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <h3 class="text-sm font-medium text-gray-600 mb-2">Dynamic Weights (Auto-Learned)</h3>
+                        <div id="weights-container" class="space-y-2">
+                            <!-- Filled dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Quick Stats -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 class="text-sm font-semibold text-gray-900 mb-4">System Status</h3>
+            <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-600">Learning Mode</span>
+                    <span class="px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full">Active</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-600">Pivot Detection</span>
+                    <span class="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full">Monitoring</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-600">Embeddings</span>
+                    <span class="px-2 py-1 bg-purple-100 text-purple-800 text-xs rounded-full">TF-IDF (Local)</span>
+                </div>
+                
+                <div class="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
+                    <p class="text-xs text-blue-800 leading-relaxed">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        The system automatically detects when you switch research topics and adjusts recommendations without manual input.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recommendations Grid -->
+    <div class="mb-6">
+        <div class="flex items-center justify-between">
+            <h2 class="text-2xl font-bold text-gray-900">
+                Recommended for You
+                <span id="rec-badge" class="hidden ml-2 px-3 py-1 bg-amber-500 text-white text-sm rounded-full pivot-indicator">
+                    Pivot Adjusted
+                </span>
+            </h2>
+            <button onclick="refreshRecommendations()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                <i class="fas fa-sync-alt mr-2"></i>Refresh
+            </button>
+        </div>
+        <p class="text-gray-500 mt-1">Click on papers to simulate reading. The system learns from your interactions.</p>
+    </div>
+
+    <div id="recommendations-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Populated by JS -->
+    </div>
+</div>
+
+<!-- Reading Simulator Modal -->
+<div id="reading-modal" class="fixed inset-0 reading-overlay hidden z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl">
+        <div class="p-6 border-b border-gray-200 flex justify-between items-start">
+            <div>
+                <div id="modal-category" class="inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-medium rounded-full mb-2">
+                    Category
+                </div>
+                <h2 id="modal-title" class="text-2xl font-bold text-gray-900 mb-2">Paper Title</h2>
+                <p id="modal-authors" class="text-gray-600">Authors</p>
+            </div>
+            <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-times text-2xl"></i>
+            </button>
+        </div>
+        
+        <div class="p-6 overflow-y-auto max-h-[50vh]">
+            <div class="prose max-w-none">
+                <h3 class="text-lg font-semibold mb-2">Abstract</h3>
+                <p id="modal-abstract" class="text-gray-700 leading-relaxed mb-6">Abstract text...</p>
+                
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <h4 class="text-sm font-semibold text-gray-900 mb-3">Simulate Reading Behavior</h4>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="simulateAction('dwell', this)" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                            <i class="fas fa-eye mr-2"></i>Dwell (Reading)
+                        </button>
+                        <button onclick="simulateAction('save', this)" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">
+                            <i class="fas fa-bookmark mr-2"></i>Save Paper
+                        </button>
+                        <button onclick="simulateAction('cite', this)" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm">
+                            <i class="fas fa-quote-right mr-2"></i>Would Cite
+                        </button>
+                        <button onclick="simulateAction('dismiss', this)" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm">
+                            <i class="fas fa-times mr-2"></i>Not Relevant
+                        </button>
+                        <button onclick="simulateAction('quick_close', this)" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm">
+                            <i class="fas fa-bolt mr-2"></i>Quick Close (Bounce)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="p-4 bg-gray-50 border-t border-gray-200 flex justify-between items-center">
+            <span id="current-paper-id" class="text-xs text-gray-400 font-mono"></span>
+            <div class="flex space-x-2">
+                <button onclick="closeModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800">Close</button>
+                <a id="modal-link" href="#" target="_blank" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 inline-flex items-center">
+                    View Original <i class="fas fa-external-link-alt ml-2 text-xs"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentPaperId = null;
+let chart = null;
+let userId = 'user_' + Math.random().toString(36).substr(2, 9);
+
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    loadRecommendations();
+    updateAnalytics();
+    setInterval(updateAnalytics, 5000); // Real-time updates
+});
+
+async function loadRecommendations() {
+    try {
+        const response = await fetch('/api/recommendations', {
+            headers: {'X-User-ID': userId}
+        });
+        const data = await response.json();
+        
+        renderRecommendations(data.recommendations);
+        
+        // Show pivot badge if detected
+        const badge = document.getElementById('rec-badge');
+        if (data.pivot_detected) {
+            badge.classList.remove('hidden');
+            document.getElementById('pivot-alert').classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+            document.getElementById('pivot-alert').classList.add('hidden');
+        }
+        
+        document.getElementById('pivot-score').textContent = 
+            Math.round(data.pivot_confidence * 100) + '%';
+            
+    } catch (error) {
+        console.error('Error loading recommendations:', error);
+    }
+}
+
+function renderRecommendations(papers) {
+    const grid = document.getElementById('recommendations-grid');
+    grid.innerHTML = '';
+    
+    papers.forEach((paper, index) => {
+        const card = document.createElement('div');
+        card.className = 'paper-card bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden cursor-pointer';
+        card.onclick = () => openPaper(paper);
+        
+        const categoryColors = {
+            'ml': 'bg-purple-100 text-purple-800',
+            'quantum': 'bg-blue-100 text-blue-800',
+            'biology': 'bg-green-100 text-green-800',
+            'climate': 'bg-orange-100 text-orange-800',
+            'neuroscience': 'bg-pink-100 text-pink-800',
+            'robotics': 'bg-indigo-100 text-indigo-800'
+        };
+        
+        const colorClass = categoryColors[paper.category] || 'bg-gray-100 text-gray-800';
+        
+        card.innerHTML = `
+            <div class="p-6">
+                <div class="flex justify-between items-start mb-3">
+                    <span class="category-badge px-3 py-1 ${colorClass} text-xs font-medium rounded-full uppercase tracking-wide">
+                        ${paper.category}
+                    </span>
+                    <span class="text-xs text-gray-400">${paper.year}</span>
+                </div>
+                
+                <h3 class="text-lg font-bold text-gray-900 mb-2 line-clamp-2">${paper.title}</h3>
+                <p class="text-sm text-gray-600 mb-4 line-clamp-3">${paper.abstract}</p>
+                
+                <div class="flex items-center justify-between pt-4 border-t border-gray-100">
+                    <div class="flex items-center text-sm text-gray-500">
+                        <i class="fas fa-users mr-2"></i>
+                        <span class="truncate max-w-[150px]">${paper.authors.join(', ')}</span>
+                    </div>
+                    
+                    ${paper.pivot_boost ? 
+                        '<span class="px-2 py-1 bg-amber-100 text-amber-800 text-xs rounded border border-amber-200">Pivot Boosted</span>' : 
+                        '<span class="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded">Score: ' + Math.round(paper.relevance_score * 100) + '</span>'
+                    }
+                </div>
+                
+                ${paper.cold_start ? '<div class="mt-3 text-xs text-blue-600 font-medium"><i class="fas fa-snowflake mr-1"></i>Cold Start Recommendation</div>' : ''}
+            </div>
+            <div class="px-6 py-3 bg-gray-50 border-t border-gray-100 flex justify-between items-center">
+                <span class="text-xs text-gray-400">Click to interact</span>
+                <i class="fas fa-arrow-right text-gray-400"></i>
+            </div>
+        `;
+        
+        // Stagger animation
+        card.style.opacity = '0';
+        card.style.transform = 'translateY(20px)';
+        grid.appendChild(card);
+        
+        setTimeout(() => {
+            card.style.transition = 'all 0.5s ease';
+            card.style.opacity = '1';
+            card.style.transform = 'translateY(0)';
+        }, index * 100);
+    });
+}
+
+function openPaper(paper) {
+    currentPaperId = paper.id;
+    document.getElementById('modal-title').textContent = paper.title;
+    document.getElementById('modal-authors').textContent = paper.authors.join(', ');
+    document.getElementById('modal-abstract').textContent = paper.abstract;
+    document.getElementById('modal-category').textContent = paper.category.toUpperCase();
+    document.getElementById('current-paper-id').textContent = paper.id;
+    document.getElementById('modal-link').href = paper.url;
+    
+    document.getElementById('reading-modal').classList.remove('hidden');
+    
+    // Record view interaction
+    recordInteraction('view');
+}
+
+function closeModal() {
+    document.getElementById('reading-modal').classList.add('hidden');
+    currentPaperId = null;
+}
+
+async function simulateAction(action, btnElement) {
+    if (!currentPaperId) return;
+    
+    await recordInteraction(action);
+    
+    // Visual feedback
+    const originalText = btnElement.innerHTML;
+    btnElement.innerHTML = '<i class="fas fa-check mr-2"></i>Recorded';
+    btnElement.classList.add('bg-gray-800');
+    
+    setTimeout(() => {
+        btnElement.innerHTML = originalText;
+        btnElement.classList.remove('bg-gray-800');
+    }, 1000);
+    
+    // Refresh if significant action
+    if (['save', 'cite', 'dismiss'].includes(action)) {
+        setTimeout(() => {
+            closeModal();
+            loadRecommendations();
+        }, 500);
+    }
+}
+
+async function recordInteraction(action) {
+    try {
+        const response = await fetch('/api/interaction', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-User-ID': userId
+            },
+            body: JSON.stringify({
+                paper_id: currentPaperId,
+                action: action
+            })
+        });
+        
+        const data = await response.json();
+        updateAnalytics();
+        
+    } catch (error) {
+        console.error('Error recording interaction:', error);
+    }
+}
+
+async function updateAnalytics() {
+    try {
+        const response = await fetch('/api/analytics', {
+            headers: {'X-User-ID': userId}
+        });
+        const data = await response.json();
+        
+        if (data.status === 'new_user') return;
+        
+        // Update counts
+        document.getElementById('papers-count').textContent = data.total_papers_viewed;
+        document.getElementById('pivot-score').textContent = Math.round(data.pivot_confidence * 100) + '%';
+        
+        // Update interests cloud
+        const interestsDiv = document.getElementById('interests-cloud');
+        if (data.current_interests.length > 0) {
+            interestsDiv.innerHTML = data.current_interests.map(interest => `
+                <span class="px-3 py-1 bg-blue-100 text-blue-800 text-sm rounded-full border border-blue-200">
+                    ${interest}
+                </span>
+            `).join('');
+        }
+        
+        // Update weights visualization
+        const weightsDiv = document.getElementById('weights-container');
+        const weights = data.learning_stats.category_weights;
+        const maxWeight = Math.max(...Object.values(weights), 1);
+        
+        weightsDiv.innerHTML = Object.entries(weights).map(([cat, weight]) => `
+            <div class="flex items-center text-sm">
+                <span class="w-20 text-gray-600 capitalize">${cat}</span>
+                <div class="flex-1 mx-3 h-2 bg-gray-200 rounded-full overflow-hidden">
+                    <div class="h-full bg-blue-500 rounded-full interest-bar" style="width: ${(weight / maxWeight) * 100}%"></div>
+                </div>
+                <span class="text-gray-400 text-xs">${Math.round(weight)}</span>
+            </div>
+        `).join('');
+        
+        // Update chart
+        updateChart(data.category_distribution);
+        
+    } catch (error) {
+        console.error('Error updating analytics:', error);
+    }
+}
+
+function updateChart(distribution) {
+    const ctx = document.getElementById('categoryChart').getContext('2d');
+    
+    if (chart) {
+        chart.destroy();
+    }
+    
+    const labels = Object.keys(distribution);
+    const data = Object.values(distribution);
+    const colors = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#6366F1'];
+    
+    chart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: data,
+                backgroundColor: colors.slice(0, labels.length),
+                borderWidth: 2,
+                borderColor: '#fff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        boxWidth: 12,
+                        padding: 10,
+                        font: { size: 10 }
+                    }
+                }
+            },
+            cutout: '65%'
+        }
+    });
+}
+
+function refreshRecommendations() {
+    const btn = event.target.closest('button');
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Loading...';
+    loadRecommendations().then(() => {
+        btn.innerHTML = '<i class="fas fa-sync-alt mr-2"></i>Refresh';
+    });
+}
+
+async function resetUser() {
+    if (!confirm('Reset your learning profile? This will clear all learned preferences.')) return;
+    
+    await fetch('/api/reset', {
+        method: 'POST',
+        headers: {'X-User-ID': userId}
+    });
+    
+    location.reload();
+}
+
+// Close modal on outside click
+document.getElementById('reading-modal').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeModal();
+});
+</script>
+
+</body>
+</html>
